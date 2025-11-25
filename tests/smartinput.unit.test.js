@@ -1,29 +1,26 @@
-const { withSmartInputValidation } = require("../src");
+const { smartInputAllInOne } = require("../src");
 const Joi = require("joi");
 
-describe("SmartInput Validator - Functional Wrapper", () => {
-  const buildMock = (payload) => {
+describe("smartInputAllInOne - unit validation test", () => {
+  const createMock = (payload) => {
     const emitted = {};
-    const fakeSocket = {
+    const mockSocket = {
       emit: (event, data) => {
         emitted[event] = data;
       },
     };
 
-    const clients = new Map([["mock-session", fakeSocket]]);
-
     const req = {
       body: {
-        sessionId: "mock-session",
+        sessionId: "session-123",
         payload,
         injected: {},
         old: {},
       },
-      originalUrl: "/api/test",
+      originalUrl: "/api/any-endpoint",
       app: {
         locals: {
-          clients,
-          io: {},
+          clients: new Map([["session-123", mockSocket]]),
         },
       },
     };
@@ -34,6 +31,7 @@ describe("SmartInput Validator - Functional Wrapper", () => {
     };
 
     const next = jest.fn();
+
     return { req, res, next, emitted };
   };
 
@@ -42,34 +40,39 @@ describe("SmartInput Validator - Functional Wrapper", () => {
     name: Joi.string().min(2).required(),
   });
 
-  it("calls callback with validated data when input is valid", () => {
-    const payload = { email: "user@example.com", name: "Alice" };
-    const { req, res, next } = buildMock(payload);
-
-    const handler = jest.fn(({ validated, req, res, next }) => {
-      res.status(200).json({ ok: true, validated });
-    });
-
-    const middleware = withSmartInputValidation(schema)(handler);
+  it("passes when all fields are valid", () => {
+    const payload = { email: "valid@email.com", name: "Alice" };
+    const { req, res, next, emitted } = createMock(payload);
+    const middleware = smartInputAllInOne(schema);
     middleware(req, res, next);
 
-    expect(handler).toHaveBeenCalled();
-    expect(res.status).toHaveBeenCalledWith(200);
-    expect(next).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalled();
+    expect(res.status).not.toHaveBeenCalled();
+    expect(emitted["smartinput:validation"].success).toBe(true);
+    expect(emitted["smartinput:validation"].results.email.is_error).toBe(false);
+    expect(emitted["smartinput:validation"].results.name.is_error).toBe(false);
   });
 
-  it("emits validation error when input is invalid", () => {
-    const payload = { email: "invalid", name: "A" };
-    const { req, res, next, emitted } = buildMock(payload);
-
-    const middleware = withSmartInputValidation(schema)(() => {
-      throw new Error("Should not call handler");
-    });
-
+  it("fails when email is invalid", () => {
+    const payload = { email: "invalid-email", name: "Alice" };
+    const { req, res, next, emitted } = createMock(payload);
+    const middleware = smartInputAllInOne(schema);
     middleware(req, res, next);
 
+    expect(next).not.toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(400);
-    expect(emitted["smartinput:validation"]).toBeDefined();
+    expect(emitted["smartinput:validation"].results.email.is_error).toBe(true);
+    expect(emitted["smartinput:validation"].results.name.is_error).toBe(false);
+  });
+
+  it("fails when both fields are invalid", () => {
+    const payload = { email: "", name: "" };
+    const { req, res, next, emitted } = createMock(payload);
+    const middleware = smartInputAllInOne(schema);
+    middleware(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(400);
     expect(emitted["smartinput:validation"].results.email.is_error).toBe(true);
     expect(emitted["smartinput:validation"].results.name.is_error).toBe(true);
   });
