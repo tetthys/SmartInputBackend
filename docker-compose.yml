@@ -1,0 +1,11 @@
+services:
+  app:
+    build: .
+    working_dir: /app
+    volumes:
+      - ./:/app
+    stdin_open: true
+    tty: true
+    ports:
+      - "3000:3000"
+    command: ["node", "index.js"]
