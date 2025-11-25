@@ -1,28 +1,47 @@
 const Joi = require("joi");
 
 /**
- * Middleware to validate entire request payload and emit field errors via socket
+ * Middleware to validate full input and emit unified field state structure
  * @param {Joi.Schema} schema
- * @returns Express middleware
  */
-function smartInputAllInOne(schema) {
+function smartInputUnified(schema) {
   return (req, res, next) => {
-    const payload = req.body.payload || {};
+    const formData = req.body.payload || {};
+    const queryData = req.query || {};
     const injected = req.body.injected || {};
+    const old = req.body.old || {};
     const sessionId = req.body.sessionId;
-    const fullData = { ...payload, ...injected };
 
-    const { error, value } = schema.validate(fullData, { abortEarly: false });
+    // Merge all data sources for validation
+    const merged = { ...queryData, ...formData, ...injected };
+    const { error, value } = schema.validate(merged, { abortEarly: false });
 
     const keys = Object.keys(schema.describe().keys);
     const results = {};
+
     for (const key of keys) {
       const detail = error?.details.find((e) => e.context.key === key);
+
+      let current_value = null;
+      let origin = "unknown";
+      if (formData.hasOwnProperty(key)) {
+        current_value = formData[key];
+        origin = "form";
+      } else if (queryData.hasOwnProperty(key)) {
+        current_value = queryData[key];
+        origin = "query";
+      } else if (injected.hasOwnProperty(key)) {
+        current_value = injected[key];
+        origin = "injected";
+      } else if (old.hasOwnProperty(key)) {
+        current_value = old[key];
+        origin = "old";
+      }
+
       results[key] = {
         field_name: key,
-        request_value: payload[key] ?? null,
-        old_value: req.body.old?.[key] ?? null,
-        injected: injected[key] ?? null,
+        current_value,
+        origin,
         is_error: Boolean(detail),
         error_message: detail?.message ?? null,
       };
@@ -49,5 +68,5 @@ function smartInputAllInOne(schema) {
 }
 
 module.exports = {
-  smartInputAllInOne,
+  smartInputUnified,
 };

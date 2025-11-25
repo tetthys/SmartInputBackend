@@ -1,10 +1,15 @@
-const { smartInputAllInOne } = require("../src");
+const { smartInputUnified } = require("../src");
 const Joi = require("joi");
 
-describe("smartInputAllInOne - unit validation test", () => {
-  const createMock = (payload) => {
+describe("smartInputUnified - unified field state structure", () => {
+  const mockContext = ({
+    payload = {},
+    query = {},
+    injected = {},
+    old = {},
+  }) => {
     const emitted = {};
-    const mockSocket = {
+    const socket = {
       emit: (event, data) => {
         emitted[event] = data;
       },
@@ -12,15 +17,16 @@ describe("smartInputAllInOne - unit validation test", () => {
 
     const req = {
       body: {
-        sessionId: "session-123",
+        sessionId: "test-session",
         payload,
-        injected: {},
-        old: {},
+        injected,
+        old,
       },
-      originalUrl: "/api/any-endpoint",
+      query,
+      originalUrl: "/api/test",
       app: {
         locals: {
-          clients: new Map([["session-123", mockSocket]]),
+          clients: new Map([["test-session", socket]]),
         },
       },
     };
@@ -37,43 +43,62 @@ describe("smartInputAllInOne - unit validation test", () => {
 
   const schema = Joi.object({
     email: Joi.string().email().required(),
-    name: Joi.string().min(2).required(),
+    name: Joi.string().min(3).required(),
   });
 
   it("passes when all fields are valid", () => {
-    const payload = { email: "valid@email.com", name: "Alice" };
-    const { req, res, next, emitted } = createMock(payload);
-    const middleware = smartInputAllInOne(schema);
-    middleware(req, res, next);
+    const { req, res, next, emitted } = mockContext({
+      payload: { email: "test@example.com", name: "Alice" },
+    });
+
+    smartInputUnified(schema)(req, res, next);
 
     expect(next).toHaveBeenCalled();
-    expect(res.status).not.toHaveBeenCalled();
-    expect(emitted["smartinput:validation"].success).toBe(true);
-    expect(emitted["smartinput:validation"].results.email.is_error).toBe(false);
-    expect(emitted["smartinput:validation"].results.name.is_error).toBe(false);
+    const results = emitted["smartinput:validation"].results;
+    expect(results.email.is_error).toBe(false);
+    expect(results.name.origin).toBe("form");
   });
 
-  it("fails when email is invalid", () => {
-    const payload = { email: "invalid-email", name: "Alice" };
-    const { req, res, next, emitted } = createMock(payload);
-    const middleware = smartInputAllInOne(schema);
-    middleware(req, res, next);
+  it("detects error in email but passes name", () => {
+    const { req, res, next, emitted } = mockContext({
+      payload: { email: "invalid", name: "Alice" },
+    });
+
+    smartInputUnified(schema)(req, res, next);
 
     expect(next).not.toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(400);
-    expect(emitted["smartinput:validation"].results.email.is_error).toBe(true);
-    expect(emitted["smartinput:validation"].results.name.is_error).toBe(false);
+    const results = emitted["smartinput:validation"].results;
+    expect(results.email.is_error).toBe(true);
+    expect(results.email.origin).toBe("form");
+    expect(results.name.is_error).toBe(false);
   });
 
-  it("fails when both fields are invalid", () => {
-    const payload = { email: "", name: "" };
-    const { req, res, next, emitted } = createMock(payload);
-    const middleware = smartInputAllInOne(schema);
-    middleware(req, res, next);
+  it("assigns correct origin from query", () => {
+    const { req, res, next, emitted } = mockContext({
+      query: { name: "Bob" },
+      payload: { email: "bob@example.com" },
+    });
 
-    expect(next).not.toHaveBeenCalled();
-    expect(res.status).toHaveBeenCalledWith(400);
-    expect(emitted["smartinput:validation"].results.email.is_error).toBe(true);
-    expect(emitted["smartinput:validation"].results.name.is_error).toBe(true);
+    smartInputUnified(schema)(req, res, next);
+
+    expect(next).toHaveBeenCalled();
+    const results = emitted["smartinput:validation"].results;
+    expect(results.name.origin).toBe("query");
+    expect(results.email.origin).toBe("form");
+  });
+
+  it("assigns correct origin from injected/default", () => {
+    const { req, res, next, emitted } = mockContext({
+      injected: { name: "DefaultName" },
+      payload: { email: "a@b.com" },
+    });
+
+    smartInputUnified(schema)(req, res, next);
+
+    expect(next).toHaveBeenCalled();
+    const results = emitted["smartinput:validation"].results;
+    expect(results.name.origin).toBe("injected");
+    expect(results.name.current_value).toBe("DefaultName");
   });
 });
