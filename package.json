@@ -1,4 +1,8 @@
 {
+  "name": "smartinput-backend",
+  "version": "0.0.1",
+  "description": "Backend for SmartInput application",
+  "main": "src/index.js",
   "dependencies": {
     "express": "^5.1.0",
     "joi": "^18.0.2",
