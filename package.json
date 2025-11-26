@@ -1,5 +1,5 @@
 {
-  "name": "smartinput-backend",
+  "name": "@tetthys/smartinput-backend",
   "version": "0.0.1",
   "description": "Backend for SmartInput application",
   "main": "src/index.js",
