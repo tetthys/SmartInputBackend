@@ -1,3 +1,5 @@
+// src/emit/emitToSocket.js
+
 function emitToSocket(sessionId, payload, req) {
   const clients = req.app.locals?.clients;
   if (sessionId && clients?.has(sessionId)) {

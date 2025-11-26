@@ -1,6 +1,6 @@
 {
   "name": "@tetthys/smartinput-backend",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "Backend for SmartInput application",
   "main": "src/index.js",
   "dependencies": {
